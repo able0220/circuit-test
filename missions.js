@@ -28,35 +28,30 @@ function gateCheck(fn, nSw, need, gateType) {
   };
 }
 
-export const MISSIONS = [
+const LIST = [
   {
-    id: 'm1', no: 1, title: 'LED 켜기', slides: ['s60', 's62'],
-    goal: '전원을 <b>3V</b>, 저항을 <b>210Ω</b>으로 바꾸고 회로를 연결해 LED를 켜세요.',
-    tip: '부품을 누르고 ✏️ 값 버튼으로 값을 바꿀 수 있어요. LED는 + 쪽(삼각형 쪽)이 전원 + 를 향해야 켜져요.',
+    id: 'led', title: 'LED 켜기 · 밝기 조절', slides: ['s60', 's62', 's64'], burst: true, showVals: true,
+    goal: '① 전원 <b>3V</b>, 저항 <b>210Ω</b>으로 LED를 켜고 → ② 값을 바꿔 LED 전류를 <b>10mA ~ 20mA</b>로 맞추세요.',
+    tip: '전압을 올리거나 저항을 줄이면 전류가 늘어 밝아져요. 너무 많이 흐르면(약 60mA 이상) LED가 터져요! ■ 정지 후 다시 실행하면 새 LED로 바뀌어요.',
     parts: [{ type: 'V', value: 5 }, { type: 'R', value: 1000 }, { type: 'LED' }, { type: 'GND' }],
-    check(sim, circ) {
+    check(sim, circ, tr, keep) {
       const led = ledOf(sim, circ);
+      if (led && led.burnt) return { msg: '💥 LED가 터졌어요! 전류가 너무 많이 흘렀어요. ■ 정지 → 저항을 키우거나 전압을 낮춰 다시 실행', bad: true };
       if (!led || !led.on) return { msg: led && led.rev ? '🔄 LED 방향이 반대예요 (회전 버튼)' : '' };
-      if (!near(valOf(circ, 'V')[0], 3) || !near(valOf(circ, 'R')[0], 210, 0.01)) return { msg: '💡 불은 켜졌어요! 이제 전원 3V, 저항 210Ω으로 맞춰 보세요' };
-      return { done: true, msg: '✅ LED가 켜졌어요!' };
-    },
-  },
-  {
-    id: 'm2', no: 2, title: 'LED 밝기 바꾸기', slides: ['s64'],
-    goal: '전압과 저항 값을 바꿔 LED에 <b>10mA ~ 20mA</b>가 흐르도록 만드세요. (👁 값 보기로 전류 확인)',
-    tip: '전압을 올리거나 저항을 줄이면 전류가 늘어 더 밝아져요. 너무 많이 흐르면 진짜 LED는 타 버려요! 예) 10V · 700Ω',
-    parts: [{ type: 'V', value: 3 }, { type: 'R', value: 210 }, { type: 'LED' }, { type: 'GND' }],
-    check(sim, circ) {
-      const led = ledOf(sim, circ);
-      if (!led || !led.on) return { msg: led && led.rev ? '🔄 LED 방향이 반대예요' : '' };
       const mA = led.i * 1000;
-      if (mA < 10) return { msg: `🔅 지금 ${mA.toFixed(1)}mA · 조금 더 밝게!` };
-      if (mA > 20) return { msg: `🔥 지금 ${mA.toFixed(1)}mA · 너무 많아요! 진짜 LED라면 타 버려요`, bad: true };
-      return { done: true, msg: `✅ ${mA.toFixed(1)}mA · 딱 알맞은 밝기예요!` };
+      const is3 = near(valOf(circ, 'V')[0], 3) && near(valOf(circ, 'R')[0], 210, 0.01);
+      if (!keep.step1) {
+        if (is3) { keep.step1 = true; return { msg: `✅ ① 성공! LED가 켜졌어요 (${mA.toFixed(1)}mA). ■ 정지 후 값을 바꿔 밝기를 10~20mA로 맞춰 보세요` }; }
+        return { msg: `💡 켜졌어요 (${mA.toFixed(1)}mA)! ① 단계는 전원 3V, 저항 210Ω으로 맞춰 켜는 거예요` };
+      }
+      if (is3) return { msg: `✅ ① 성공 (${mA.toFixed(1)}mA) · ② ■ 정지 후 전압이나 저항을 바꿔 10~20mA로!` };
+      if (mA < 10) return { msg: `🔅 ${mA.toFixed(1)}mA · 조금 더 밝게! (10~20mA)` };
+      if (mA > 20) return { msg: `🔥 ${mA.toFixed(1)}mA · 너무 밝아요! 이대로 계속 쓰면 LED 수명이 짧아져요 (10~20mA)`, bad: true };
+      return { done: true, msg: `✅ ② 성공! ${mA.toFixed(1)}mA · 딱 알맞은 밝기예요` };
     },
   },
   {
-    id: 'm3', no: 3, title: '전류 계산 확인', slides: ['s65', 's66'],
+    id: 'cur', title: '전류 계산 확인', slides: ['s65', 's66'],
     goal: '1Ω에 4Ω과 12Ω(병렬)을 이어 16V 회로를 만들고, 계산한 전류(빨강·노랑·남색)가 맞는지 확인하세요.',
     tip: '4Ω과 12Ω을 나란히(병렬) 연결하면 합성 저항은 3Ω → 전체 4Ω → 전체 전류 16V÷4Ω = 4A',
     parts: [{ type: 'V', value: 16, fixed: true }, { type: 'R', value: 1, fixed: true, label: '🔴' }, { type: 'R', value: 4, fixed: true, label: '🔵' }, { type: 'R', value: 12, fixed: true, label: '🟡' }, { type: 'GND' }],
@@ -70,7 +65,7 @@ export const MISSIONS = [
     },
   },
   {
-    id: 'm4', no: 4, title: '트랜지스터 스위치', slides: ['s67', 's68', 's69'],
+    id: 'tr', title: '트랜지스터 스위치', slides: ['s67', 's68', 's69'],
     goal: '트랜지스터로 LED를 켜세요. 스위치를 켜면 LED가 켜지고, <b>스위치를 끄면 LED가 천천히 꺼지면</b> 성공!',
     tip: '트랜지스터 B(베이스)에 약한 전류가 들어가면 C→E로 센 전류가 흘러요. 콘덴서에 모인 전기가 스위치를 꺼도 잠깐 베이스에 전류를 보내요.',
     parts: [{ type: 'V', value: 6, fixed: true }, { type: 'R', value: 3000, fixed: true }, { type: 'R', value: 1000, fixed: true }, { type: 'R', value: 100000, fixed: true },
@@ -93,7 +88,7 @@ export const MISSIONS = [
     },
   },
   {
-    id: 'm5', no: 5, title: '깜빡이 (비안정 멀티바이브레이터)', slides: ['s72', 's73'], fast: true,
+    id: 'blink', title: '깜빡이 (비안정 멀티바이브레이터)', slides: ['s72', 's73'], fast: true,
     goal: '트랜지스터 2개가 번갈아 켜지며 <b>LED 2개가 교대로 깜빡이는</b> 회로를 만드세요.',
     tip: '한쪽 트랜지스터가 켜지면 콘덴서가 반대쪽을 꺼요. 콘덴서가 충전되면 다시 반대로! (⏩ 빠르게로 시간을 당길 수 있어요)',
     parts: [{ type: 'V', value: 9, fixed: true }, { type: 'R', value: 100000, fixed: true, n: 2 }, { type: 'C', value: 100e-6, fixed: true, n: 2 }, { type: 'NPN', n: 2 }, { type: 'LED', n: 2 }, { type: 'GND' }],
@@ -109,35 +104,35 @@ export const MISSIONS = [
     },
   },
   {
-    id: 'm6', no: 6, title: 'AND 게이트', slides: ['s74', 's76'],
+    id: 'and', title: 'AND 게이트', slides: ['s74', 's76'],
     goal: '스위치 2개를 AND 게이트 입력에 연결하세요. <b>둘 다 켜졌을 때만</b> LED가 켜지는지 4가지 조합을 모두 확인!',
     tip: 'AND: 입력이 모두 1일 때만 출력 1 (Y = A·B). 예) 두 개의 안전 버튼을 동시에 눌러야 움직이는 기계',
     parts: [{ type: 'V', value: 3.4, fixed: true }, { type: 'SW', n: 2 }, { type: 'AND' }, { type: 'LED' }, { type: 'GND' }],
     check: gateCheck((a, b) => a && b, 2, 4, 'AND'),
   },
   {
-    id: 'm7', no: 7, title: 'OR 게이트', slides: ['s77'],
+    id: 'or', title: 'OR 게이트', slides: ['s77'],
     goal: '스위치 2개를 OR 게이트에 연결하세요. <b>하나라도 켜지면</b> LED가 켜지는지 4가지 조합 확인!',
     tip: 'OR: 입력 중 하나라도 1이면 출력 1 (Y = A+B). 예) 문이나 창문 중 하나만 열려도 울리는 경보기',
     parts: [{ type: 'V', value: 3.4, fixed: true }, { type: 'SW', n: 2 }, { type: 'OR' }, { type: 'LED' }, { type: 'GND' }],
     check: gateCheck((a, b) => a || b, 2, 4, 'OR'),
   },
   {
-    id: 'm8', no: 8, title: 'NOT 게이트', slides: ['s78'],
+    id: 'not', title: 'NOT 게이트', slides: ['s78'],
     goal: '스위치 → 저항 220Ω → NOT 게이트 → LED. <b>스위치를 끄면 켜지고, 켜면 꺼지는</b>지 확인하세요.',
     tip: 'NOT: 입력을 반대로 뒤집어요 (Y = A\'). 1 → 0, 0 → 1',
     parts: [{ type: 'V', value: 5, fixed: true }, { type: 'SW' }, { type: 'R', value: 220, fixed: true }, { type: 'NOT' }, { type: 'LED' }, { type: 'GND' }],
     check: gateCheck((a) => !a, 1, 2, 'NOT'),
   },
   {
-    id: 'm9', no: 9, title: 'XOR 게이트', slides: ['s79'],
+    id: 'xor', title: 'XOR 게이트', slides: ['s79'],
     goal: '스위치 2개를 XOR 게이트에 연결하세요. <b>두 입력이 서로 다를 때만</b> LED가 켜지는지 4가지 조합 확인!',
     tip: 'XOR: 두 입력이 다르면 1, 같으면 0. 예) 계단 위·아래 어느 스위치로도 켜고 끌 수 있는 전등',
     parts: [{ type: 'V', value: 10, fixed: true }, { type: 'SW', n: 2 }, { type: 'XOR' }, { type: 'LED' }, { type: 'GND' }],
     check: gateCheck((a, b) => a !== b, 2, 4, 'XOR'),
   },
   {
-    id: 'm10', no: 10, title: '도전! 게이트 조합', slides: ['s80'],
+    id: 'combo', title: '도전! 게이트 조합', slides: ['s80'],
     goal: '(S1 <b>OR</b> S2) <b>AND</b> (S3 <b>XOR</b> S4) 회로를 만드세요. 스위치 조합 6가지 이상 확인!',
     tip: 'OR 출력과 XOR 출력을 AND 게이트의 두 입력에 연결하고, AND 출력에 LED를 연결해요',
     parts: [{ type: 'V', value: 10, fixed: true }, { type: 'SW', n: 4 }, { type: 'OR' }, { type: 'XOR' }, { type: 'AND' }, { type: 'LED' }, { type: 'GND' }],
@@ -145,8 +140,13 @@ export const MISSIONS = [
   },
 ];
 
+// 미션 순서 (번호는 자동)
+const ORDER = ['cur', 'led', 'tr', 'blink', 'and', 'or', 'not', 'xor', 'combo'];
+export const MISSIONS = ORDER.map((id) => LIST.find((m) => m.id === id));
+MISSIONS.forEach((m, i) => (m.no = i + 1));
+
 export const SANDBOX = {
-  id: 'free', no: 0, title: '자유 실험실', slides: [], fast: true, free: true,
+  id: 'free', no: 0, title: '자유 실험실', slides: [], fast: true, free: true, burst: true,
   goal: '모든 부품을 자유롭게 써서 회로를 만들어 보세요.',
   tip: '',
   parts: ['V', 'R', 'LED', 'SW', 'C', 'NPN', 'AND', 'OR', 'XOR', 'NOT', 'GND'].map((type) => ({ type, value: TYPES[type].def, n: 99 })),

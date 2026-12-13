@@ -14,8 +14,7 @@
 
   <section id="setup" hidden>
     <h1>⚡ 에이블 회로 실험실 · 방 만들기</h1>
-    <p class="sub">팀별로 태블릿에서 필요한 부품만 가지고 회로를 만들고, 동작하면 자동으로 성공 처리됩니다. (아이폰·안드로이드·PC 모두 브라우저로 접속)</p>
-    <div class="field" style="max-width:240px"><label>팀 수</label><input id="cfgTeams" type="number" min="1" max="12" value="6"></div>
+    <p class="sub">학생마다 각자 기기에서 필요한 부품만 가지고 회로를 만들고, 동작하면 자동으로 성공 처리됩니다. (아이폰·안드로이드·PC 모두 브라우저로 접속)</p>
     <button class="big" id="createBtn">방 만들기</button>
     <div class="panel" id="resumeBox" hidden><b>진행 중이던 방:</b> <span id="resumeCode"></span> <button class="light" id="resumeBtn" style="margin-left:8px">이어서 진행</button></div>
   </section>
@@ -30,7 +29,7 @@
       <div class="lobby">
         <div class="qr" id="qr"></div>
         <div>
-          <p class="sub" style="margin-bottom:6px">태블릿·휴대폰으로 QR 접속 → 팀 번호 선택 → 팀 이름 입력</p>
+          <p class="sub" style="margin-bottom:6px">태블릿·휴대폰으로 QR 접속 → 내 이름 입력</p>
           <div class="url" id="joinUrl"></div>
           <div class="code" id="roomCode"></div>
           <div class="teams-online" id="lobbyTeams" style="margin-top:10px"></div>
@@ -50,7 +49,7 @@
     </div>
 
     <div class="panel">
-      <h2>📋 팀별 진행 <span class="muted" style="font-size:14px;font-weight:600">— ✅ 칸을 누르면 그 팀이 만든 회로를 볼 수 있어요</span></h2>
+      <h2>📋 학생별 진행 <span class="muted" style="font-size:14px;font-weight:600" id="cnt"></span></h2><p class="muted" style="font-size:14px">✅ 칸을 누르면 그 학생이 만든 회로를 볼 수 있어요</p>
       <table class="board" id="board"></table>
     </div>
   </section>
@@ -73,8 +72,8 @@ let S = null, online = {}, unsubs = [];
 const base = () => `rooms/c${room}`;
 const studentUrl = () => new URL(`./?room=${room}`, location.href).href;
 function toast(m, k = '') { const t = $('toast'); t.textContent = m; t.className = 'toast show ' + k; clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 2400); }
-const tname = (k) => (S.teams[k] && S.teams[k].name) || `${k.slice(1)}팀`;
-const keys = () => Array.from({ length: S.config.teams }, (_, i) => 't' + (i + 1));
+const tname = (k) => (S.students[k] && S.students[k].name) || '?';
+const keys = () => Object.keys(S.students).filter((k) => S.students[k].name).sort((a, b) => (S.students[a].at || 0) - (S.students[b].at || 0));
 function btn(label, fn, cls = '') { const b = document.createElement('button'); b.textContent = label; b.className = cls; b.onclick = fn; return b; }
 const setUpto = (n) => DB.set(`${base()}/live/upto`, Math.max(0, Math.min(MISSIONS.length, n)));
 const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -86,11 +85,10 @@ function showSetup() {
 }
 $('resumeBtn').onclick = () => go(localStorage.getItem('circuit-host-room'));
 $('createBtn').onclick = async () => {
-  const teams = Math.min(12, Math.max(1, parseInt($('cfgTeams').value, 10) || 6));
   $('createBtn').disabled = true;
   let code;
   for (let i = 0; i < 20; i++) { code = String(Math.floor(1000 + Math.random() * 9000)); if (!(await DB.get(`rooms/c${code}/config`))) break; }
-  await DB.set(`rooms/c${code}`, { config: { teams, createdAt: Date.now() }, live: { upto: 1, openAt: { m1: Date.now() } } });
+  await DB.set(`rooms/c${code}`, { config: { createdAt: Date.now() }, live: { upto: 1, openAt: { [MISSIONS[0].id]: Date.now() } } });
   $('createBtn').disabled = false; go(code);
 };
 $('newRoomBtn').onclick = () => {
@@ -103,7 +101,7 @@ function go(code) {
   unsubs.forEach((u) => u && u()); unsubs = [];
   unsubs.push(DB.on(base(), (v) => {
     if (!v || !v.config) { toast('방을 찾을 수 없습니다', 'err'); localStorage.removeItem('circuit-host-room'); showSetup(); return; }
-    S = { config: v.config, teams: v.teams || {}, live: v.live || { upto: 0 }, done: v.done || {} };
+    S = { config: v.config, students: v.students || {}, live: v.live || { upto: 0 }, done: v.done || {} };
     online = {}; for (const [k, p] of Object.entries(v.presence || {})) online[k] = Object.keys(p || {}).length;
     render();
   }));
@@ -122,7 +120,8 @@ function render() {
   if (!S) return;
   const upto = S.live.upto || 0, cur = MISSIONS[upto - 1];
   $('stage').textContent = upto ? `미션 ${upto} / ${MISSIONS.length} 진행 중` : '대기';
-  $('lobbyTeams').innerHTML = keys().map((k) => `<span class="tdot ${S.teams[k] && S.teams[k].name ? 'on' : ''}">${tname(k)}${online[k] ? ` · 📱${online[k]}` : ''}</span>`).join('');
+  $('lobbyTeams').innerHTML = keys().length ? keys().map((k) => `<span class="tdot ${online[k] ? 'on' : ''}">${tname(k)}</span>`).join('') : '<span class="muted">아직 들어온 학생이 없어요</span>';
+  $('cnt').textContent = `— 접속 ${keys().filter((k) => online[k]).length}명 / 참가 ${keys().length}명`;
   $('mchips').innerHTML = MISSIONS.map((m) => `<button class="${m.no <= upto ? 'open' : ''}" data-n="${m.no}">${m.no <= upto ? '🔓' : '🔒'} ${m.no}. ${m.title}</button>`).join('');
   $('mchips').querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => openTo(+b.dataset.n)));
   const c = $('openCtl'); c.innerHTML = '';
@@ -140,9 +139,9 @@ function render() {
   const shown = MISSIONS.filter((m) => m.no <= Math.max(upto, 1));
   const order = {};
   shown.forEach((m) => { order[m.id] = keys().filter((k) => (S.done[k] || {})[m.id]).sort((a, b) => S.done[a][m.id].at - S.done[b][m.id].at); });
-  $('board').innerHTML = `<tr><th>팀</th>${shown.map((m) => `<th class="${m === cur ? 'cur' : ''}">${m.no}. ${m.title}</th>`).join('')}<th>성공</th></tr>` + keys().map((k) => {
+  $('board').innerHTML = `<tr><th>이름</th>${shown.map((m) => `<th class="${m === cur ? 'cur' : ''}">${m.no}. ${m.title}</th>`).join('')}<th>성공</th></tr>` + keys().map((k) => {
     const d = S.done[k] || {};
-    return `<tr><td><b>${tname(k)}</b>${online[k] ? ` <span class="muted">📱${online[k]}</span>` : ''}</td>` + shown.map((m) => {
+    return `<tr><td><b>${tname(k)}</b>${online[k] ? ' 🟢' : ''}</td>` + shown.map((m) => {
       if (!d[m.id]) return '<td></td>';
       const r = order[m.id].indexOf(k), t0 = (S.live.openAt || {})[m.id];
       return `<td class="ok" data-k="${k}" data-m="${m.id}">${['🥇', '🥈', '🥉'][r] || '✅'}${t0 ? ` <span class="muted" style="font-size:13px">${fmt(d[m.id].at - t0)}</span>` : ''}</td>`;

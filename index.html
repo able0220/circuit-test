@@ -27,20 +27,18 @@
     <button class="linkbtn" id="soloBtn" style="margin-top:14px">방 코드 없이 혼자 연습하기</button>
   </section>
 
-  <section id="sPick" hidden><h2>우리 팀 번호를 고르세요</h2><div class="pick" id="pickBtns"></div></section>
-
   <section id="sName" hidden>
-    <h2><span id="nameNo"></span>팀 · 팀 이름을 정하세요</h2>
-    <input id="nameInput" maxlength="14" placeholder="예: 반짝 연구소" style="font-size:24px">
-    <button class="big" id="nameBtn" style="width:100%;margin-top:12px">확인</button>
-    <button class="linkbtn" id="nameBack">← 번호 다시 고르기</button>
+    <h2>내 이름을 입력하세요</h2>
+    <input id="nameInput" maxlength="14" placeholder="예: 김에이블" style="font-size:24px">
+    <button class="big" id="nameBtn" style="width:100%;margin-top:12px">시작하기</button>
+    <button class="linkbtn" id="nameBack">← 방 코드 다시 입력</button>
   </section>
 
   <section id="sList" hidden>
     <div class="me">
       <span class="metag" id="meTag"></span>
       <span style="font-weight:800">✅ 성공 <span id="myDone">0</span> / <span id="nMiss"></span></span>
-      <span><span id="conn"></span> <button class="linkbtn" id="leaveBtn">팀 바꾸기</button></span>
+      <span><span id="conn"></span> <button class="linkbtn" id="leaveBtn">이름 바꾸기</button></span>
     </div>
     <h2>⚡ 실습 미션</h2>
     <div class="mlist" id="mlist"></div>
@@ -94,12 +92,12 @@ const DB = await initDB();
 if (MODE === 'local') $('modeBanner').hidden = false;
 
 let room = new URLSearchParams(location.search).get('room');
-let team = null, S = null, solo = false, unsubs = [], stopPresence = null;
+let me = null, S = null, solo = false, unsubs = [], stopPresence = null;
 const base = () => `rooms/c${room}`;
-const K = () => 't' + team;
+const K = () => me;
 function toast(m, k = '') { const t = $('toast'); t.textContent = m; t.className = 'toast show ' + k; clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 2400); }
-function show(id) { ['sRoom', 'sPick', 'sName', 'sList', 'sLab'].forEach((x) => ($(x).hidden = x !== id)); }
-const tname = (k) => (S && S.teams[k] && S.teams[k].name) || `${k.slice(1)}팀`;
+function show(id) { ['sRoom', 'sName', 'sList', 'sLab'].forEach((x) => ($(x).hidden = x !== id)); }
+const sname = () => (S && S.students[me] && S.students[me].name) || '';
 const doneMap = () => (solo ? JSON.parse(localStorage.getItem('circuit-solo-done') || '{}') : (S && S.done[K()]) || {});
 const isOpen = (m) => solo || m.free || (S && m.no <= (S.live.upto || 0));
 
@@ -112,46 +110,41 @@ $('roomBtn').onclick = async () => {
 };
 $('roomInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('roomBtn').click());
 $('soloBtn').onclick = () => { solo = true; room = null; $('meTag').textContent = '🧪 혼자 연습'; $('leaveBtn').textContent = '방 코드 입력'; showList(); };
+// 학생 한 명 = 기기 하나 (이 기기에 저장된 번호로 다시 들어오면 이어서 진행)
+const sidKey = () => `circuit-sid-${room}`;
 async function enterRoom() {
   const cfg = await DB.get(`${base()}/config`);
   if (!cfg) { toast('없는 방 코드입니다', 'err'); room = null; show('sRoom'); return; }
-  const saved = parseInt(localStorage.getItem(`circuit-team-${room}`), 10);
-  if (saved >= 1 && saved <= cfg.teams) return startGame(saved);
-  const teams = (await DB.get(`${base()}/teams`)) || {};
-  $('pickBtns').innerHTML = Array.from({ length: cfg.teams }, (_, i) => {
-    const nm = teams['t' + (i + 1)] && teams['t' + (i + 1)].name;
-    return `<button class="${nm ? 'light' : ''}" data-t="${i + 1}">${i + 1}팀<small>${nm || '이름 미정'}</small></button>`;
-  }).join('');
-  $('pickBtns').querySelectorAll('button').forEach((b) => (b.onclick = () => {
-    const n = parseInt(b.dataset.t, 10), nm = teams['t' + n] && teams['t' + n].name;
-    if (nm) { localStorage.setItem(`circuit-team-${room}`, n); toast(`"${nm}"(으)로 참가합니다`, 'ok'); return startGame(n); }
-    team = n; $('nameNo').textContent = n; $('nameInput').value = ''; show('sName');
-  }));
-  show('sPick');
+  const sid = localStorage.getItem(sidKey());
+  if (sid && (await DB.get(`${base()}/students/${sid}/name`))) return startGame(sid);
+  $('nameInput').value = ''; show('sName'); setTimeout(() => $('nameInput').focus(), 50);
 }
-$('nameBack').onclick = () => { team = null; enterRoom(); };
+$('nameBack').onclick = () => { room = null; history.replaceState(null, '', location.pathname); show('sRoom'); };
 $('nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('nameBtn').click());
 $('nameBtn').onclick = async () => {
   const nm = $('nameInput').value.trim();
-  if (!nm) return toast('팀 이름을 입력하세요', 'err');
-  await DB.set(`${base()}/teams/t${team}/name`, nm);
-  localStorage.setItem(`circuit-team-${room}`, team); startGame(team);
+  if (!nm) return toast('이름을 입력하세요', 'err');
+  let sid = localStorage.getItem(sidKey());
+  if (!sid) { sid = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); localStorage.setItem(sidKey(), sid); }
+  await DB.update({ [`${base()}/students/${sid}/name`]: nm, [`${base()}/students/${sid}/at`]: DB.now() });
+  startGame(sid);
 };
 $('leaveBtn').onclick = () => {
   stopLab();
   if (solo) { solo = false; show('sRoom'); return; }
-  localStorage.removeItem(`circuit-team-${room}`); unsubs.forEach((u) => u && u()); unsubs = []; if (stopPresence) stopPresence();
-  team = null; S = null; enterRoom();
+  $('nameInput').value = sname(); show('sName'); // 이름만 바꾸고 기록은 유지
 };
-function startGame(n) {
-  team = n; solo = false;
-  stopPresence = DB.presence(`${base()}/presence/t${n}/${clientId()}`);
+function startGame(sid) {
+  me = sid; solo = false;
+  if (stopPresence) stopPresence();
+  stopPresence = DB.presence(`${base()}/presence/${sid}/${clientId()}`);
   DB.onConnection((ok) => ($('conn').textContent = ok ? '🟢' : '🔴'));
+  unsubs.forEach((u) => u && u()); unsubs = []; S = null;
   unsubs.push(DB.on(base(), (v) => {
     if (!v || !v.config) return;
     const first = !S;
-    S = { config: v.config, teams: v.teams || {}, live: v.live || { upto: 0 }, done: v.done || {} };
-    $('meTag').textContent = tname(K());
+    S = { config: v.config, students: v.students || {}, live: v.live || { upto: 0 }, done: v.done || {} };
+    $('meTag').textContent = '🙋 ' + sname();
     if (first) showList(); else if (!$('sList').hidden) renderList(); else if (lab) renderLabHeader();
   }));
 }
@@ -177,7 +170,7 @@ $('backList').onclick = () => showList();
 
 // ───────── 실험 화면 ─────────
 let lab = null; // { m, circ, mode, sel, placing, pending, moving, hist, sim, raf, showVals, speed, tr, doneSent }
-const storeKey = (m) => `circuit-${room || 'solo'}-${solo ? 'solo' : team}-${m.id}`;
+const storeKey = (m) => `circuit-${room || 'solo'}-${solo ? 'solo' : me}-${m.id}`;
 const save = () => lab && localStorage.setItem(storeKey(lab.m), JSON.stringify(lab.circ));
 const slotOf = (m) => m.parts.flatMap((s, i) => Array(s.n || 1).fill(i)); // 부품 칸
 
@@ -185,7 +178,8 @@ function openLab(m) {
   let circ;
   try { circ = JSON.parse(localStorage.getItem(storeKey(m))); } catch {}
   if (!circ || !circ.parts) circ = { parts: [], wires: [], seq: 1 };
-  lab = { m, circ, mode: 'select', sel: null, placing: null, pending: null, moving: false, hist: [], sim: null, raf: 0, showVals: !!m.showVals, speed: 1, tr: {}, doneSent: !!doneMap()[m.id] };
+  let keep = {}; try { keep = JSON.parse(localStorage.getItem(storeKey(m) + '-keep')) || {}; } catch {}
+  lab = { m, circ, keep, mode: 'select', sel: null, placing: null, pending: null, moving: false, hist: [], sim: null, raf: 0, showVals: !!m.showVals, speed: 1, tr: {}, doneSent: !!doneMap()[m.id] };
   show('sLab'); window.scrollTo(0, 0);
   $('labTitle').textContent = m.free ? '🧪 자유 실험실' : `미션 ${m.no} · ${m.title}`;
   $('labGoal').innerHTML = m.goal; $('labTip').textContent = m.tip ? '💡 ' + m.tip : '';
@@ -315,7 +309,7 @@ function startRun() {
   if (!c.parts.length) return toast('부품을 먼저 놓으세요', 'err');
   if (!c.parts.some((p) => p.type === 'V')) return toast('🔋 전원이 필요해요', 'err');
   lab.sel = null; lab.placing = null; lab.pending = null; lab.moving = false; lab.tr = {};
-  lab.sim = new Sim(c); lab.last = performance.now(); lab.lastDraw = 0;
+  lab.sim = new Sim(c, { burst: !!lab.m.burst }); lab.last = performance.now(); lab.lastDraw = 0;
   renderLabHeader(); loop();
 }
 function stopRun() { cancelAnimationFrame(lab.raf); lab.sim = null; $('chk').textContent = ''; $('chk').className = 'chk'; renderLabHeader(); draw(); }
@@ -336,7 +330,9 @@ function judge() {
   if (sim.failed) r = { msg: '⚠️ 회로를 계산할 수 없어요. 연결을 확인하세요', bad: true };
   else if (sim.short) r = { msg: '⚠️ 전류가 너무 많이 흘러요! 합선(전선이 전원 +와 −를 바로 이음)이거나 LED에 저항이 없어요', bad: true };
   else {
-    r = m.check(sim, circ, lab.tr) || { msg: '' };
+    const kb = JSON.stringify(lab.keep);
+    r = m.check(sim, circ, lab.tr, lab.keep) || { msg: '' };
+    if (JSON.stringify(lab.keep) !== kb) localStorage.setItem(storeKey(m) + '-keep', JSON.stringify(lab.keep));
     if (r.done && missing) r = { msg: `🧩 동작은 해요! 남은 부품 ${missing}개도 모두 사용해 보세요` };
     if (r.done && loose.length) r = { msg: `🧩 연결이 안 된 부품 끝이 있어요 (${loose.map((p) => TYPES[p.type].name).join(', ')})` };
     if (!r.msg && loose.length) r = { msg: `🔌 끝이 연결되지 않은 부품: ${loose.map((p) => TYPES[p.type].name).join(', ')}` };

@@ -77,6 +77,7 @@ export function buildNets(circ) {
 // ───────── 시뮬레이터 (수정 절점 해석 + 뉴턴법 + 후진 오일러) ─────────
 const VT = 0.025852;
 const LED_IS = 1e-18, LED_N = 2;           // 빨간 LED: 10mA에서 약 1.9V
+const LED_FULL = 0.035, LED_HOT = 0.03, LED_BURST = 0.06; // 35mA에서 최대 밝기, 30mA 이상 과열, 60mA 이상 터짐
 const Q_IS = 1e-14, BF = 100, BR = 1;       // NPN
 const R_BAT = 0.001, R_SW_ON = 0.001, R_SW_OFF = 1e9, R_GATE_OUT = 200, R_GATE_IN = 1e7, GMIN = 1e-12;
 
@@ -108,8 +109,9 @@ function solve(A, b) {
 }
 
 export class Sim {
-  constructor(circ) {
+  constructor(circ, opts = {}) {
     this.circ = circ;
+    this.burst = !!opts.burst; // LED 과전류 시 터짐
     this.net = buildNets(circ);
     this.n = this.net.n;
     this.v = new Array(this.n + 1).fill(0);
@@ -147,6 +149,7 @@ export class Sim {
           case 'SW': G(pn[0], pn[1], p.on ? 1 / R_SW_ON : 1 / R_SW_OFF); break;
           case 'C': { const g = p.value / dt; G(pn[0], pn[1], g); I(pn[0], pn[1], -g * s.vc); break; }
           case 'LED': {
+            if (s.burnt) { G(pn[0], pn[1], 1e-12); break; } // 터진 LED = 끊어진 선
             const nvt = LED_N * VT; let vd = Vx(pn[0]) - Vx(pn[1]);
             const lim = pnjlim(vd, s.vd, nvt, LED_IS); if (Math.abs(lim - vd) > 1e-9) limited = true; vd = lim; s.vd = vd;
             const e = Math.exp(Math.min(vd / nvt, 200)), id = LED_IS * (e - 1), gd = LED_IS / nvt * e + GMIN;
@@ -214,7 +217,14 @@ export class Sim {
         case 'V': i = (p.value - vab) / R_BAT; if (Math.abs(i) > Math.max(30, Math.abs(p.value) / 0.05)) this.short = true; break;
         case 'SW': i = p.on ? vab / R_SW_ON : 0; break;
         case 'C': i = p.value / dt * (vab - s.vc); s.vc = vab; break;
-        case 'LED': { const nvt = LED_N * VT; i = vab > 0 ? LED_IS * (Math.exp(Math.min(vab / nvt, 200)) - 1) : 0; break; }
+        case 'LED': {
+          const nvt = LED_N * VT; i = s.burnt ? 0 : vab > 0 ? LED_IS * (Math.exp(Math.min(vab / nvt, 200)) - 1) : 0;
+          if (this.burst && !s.burnt) {
+            s.over = i > LED_BURST ? (s.over || 0) + dt : 0;
+            if (s.over > 0.12) { s.burnt = true; s.burstAt = this.t; i = 0; }
+          }
+          break;
+        }
         case 'NPN': {
           const [B, C, E] = pn, vbe = this.V(B) - this.V(E), vbc = this.V(B) - this.V(C);
           const If = Q_IS * (Math.exp(Math.min(vbe / VT, 200)) - 1), Ir = Q_IS * (Math.exp(Math.min(vbc / VT, 200)) - 1);
@@ -224,7 +234,10 @@ export class Sim {
           if (TYPES[p.type].gate) { this.res[p.id] = { on: s.out, v: this.V(pn[pn.length - 1]) }; continue; }
       }
       const r = { i, v: vab };
-      if (p.type === 'LED') { r.on = i > 0.0008; r.b = Math.min(1, Math.pow(Math.max(0, i) / 0.015, 0.6)); r.rev = vab < -0.5; }
+      if (p.type === 'LED') {
+        r.on = i > 0.0008; r.b = Math.min(1, Math.max(0, i) / LED_FULL); r.rev = vab < -0.5 && !s.burnt;
+        r.hot = i > LED_HOT; r.burnt = !!s.burnt; r.burstAge = s.burnt ? this.t - s.burstAt : null;
+      }
       this.res[p.id] = r;
     }
   }
@@ -240,8 +253,18 @@ function sym(p, run) {
     case 'V': return s(`M0 0H${U * 0.62} M${U * 1.38} 0H${U * 2}`) + `<circle cx="${U}" cy="0" r="${U * 0.38}" fill="#fffde7" stroke="${C_LINE}" stroke-width="3"/>`
       + `<text x="${U * 0.82}" y="6" font-size="18" font-weight="900" fill="#c62828" text-anchor="middle">+</text><text x="${U * 1.2}" y="6" font-size="18" font-weight="900" fill="#1565c0" text-anchor="middle">−</text>`;
     case 'LED': {
-      const glow = r && r.b > 0.02 ? `<circle cx="${U}" cy="0" r="${12 + 22 * r.b}" fill="rgba(255,40,20,${0.25 + 0.6 * r.b})" filter="url(#blur)"/>` : '';
-      return glow + s(`M0 0H${U * 0.7} M${U * 1.3} 0H${U * 2} M${U * 1.3} -14V14`) + `<path d="M${U * 0.7} -14L${U * 1.3} 0L${U * 0.7} 14Z" fill="${r && r.on ? '#ff5252' : '#ffffff'}" stroke="${C_LINE}" stroke-width="3" stroke-linejoin="round"/>`
+      if (r && r.burnt) { // 터진 LED
+        const age = r.burstAge || 0, boom = age < 0.8;
+        const star = boom ? `<path d="M${U} -${34 + 30 * (1 - age)} L${U + 8} -10 L${U + 34} -14 L${U + 12} 4 L${U + 26} 28 L${U} 12 L${U - 26} 28 L${U - 12} 4 L${U - 34} -14 L${U - 8} -10Z" fill="rgba(255,193,7,${1 - age})" stroke="rgba(244,81,30,${1 - age})" stroke-width="3"/>` : '';
+        return star + s(`M0 0H${U * 0.7} M${U * 1.3} 0H${U * 2} M${U * 1.3} -14V14`) + `<path d="M${U * 0.7} -14L${U * 1.3} 0L${U * 0.7} 14Z" fill="#424242" stroke="#212121" stroke-width="3" stroke-linejoin="round"/>`
+          + s(`M${U * 0.82} -8l8 6l-5 4l9 5`, 'stroke="#ff7043" stroke-width="2"') + `<circle cx="${U * 1.1}" cy="-26" r="7" fill="rgba(97,97,97,.45)"/><circle cx="${U * 1.25}" cy="-38" r="9" fill="rgba(97,97,97,.3)"/>`;
+      }
+      const b = r && r.on ? 0.12 + 0.88 * r.b : 0;
+      const glow = b ? `<circle cx="${U}" cy="0" r="${8 + 46 * b}" fill="rgba(255,${Math.round(30 + 40 * b)},${Math.round(25 + 25 * b)},${0.25 + 0.6 * b})" filter="url(#blur)"/>`
+        + (b > 0.6 ? `<circle cx="${U}" cy="0" r="${6 + 14 * b}" fill="rgba(255,240,200,${(b - 0.6) * 2})" filter="url(#blur)"/>` : '') : '';
+      const hot = r && r.hot ? `<circle cx="${U}" cy="0" r="30" fill="none" stroke="#ff6d00" stroke-width="3" stroke-dasharray="5 5"/>` : '';
+      const fill = b ? `rgb(${Math.round(190 + 65 * b)},${Math.round(30 + 150 * b * b)},${Math.round(30 + 140 * b * b)})` : '#ffffff';
+      return glow + hot + s(`M0 0H${U * 0.7} M${U * 1.3} 0H${U * 2} M${U * 1.3} -14V14`) + `<path d="M${U * 0.7} -14L${U * 1.3} 0L${U * 0.7} 14Z" fill="${fill}" stroke="${C_LINE}" stroke-width="3" stroke-linejoin="round"/>`
         + s(`M${U * 1.05} -18l8 -10 M${U * 1.25} -16l8 -10`, 'stroke-width="2"');
     }
     case 'SW': return s(`M0 0H${U * 0.6} M${U * 1.4} 0H${U * 2}`) + `<circle cx="${U * 0.6}" cy="0" r="4" fill="${C_LINE}"/><circle cx="${U * 1.4}" cy="0" r="4" fill="${C_LINE}"/>`
