@@ -248,16 +248,16 @@ export class Sim {
 const C_LINE = '#37474f', C_SEL = '#ff6f00', C_WIRE = '#0277bd', C_ON = '#2e7d32';
 function sym(p, run) {
   const r = run && run.res[p.id];
-  const s = (d, ex = '') => `<path d="${d}" fill="none" stroke="${C_LINE}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" ${ex}/>`;
+  const s = (d, ex = '') => `<path d="${d}" fill="none" stroke="${C_LINE}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" ${ex}/>`;
   switch (p.type) {
-    case 'R': return s(`M0 0H${U * 0.45} l5 -10 l10 20 l10 -20 l10 20 l10 -20 l10 20 l10 -20 l5 10 H${U * 2}`);
-    case 'V': return s(`M0 0H${U * 0.62} M${U * 1.38} 0H${U * 2}`) + `<circle cx="${U}" cy="0" r="${U * 0.38}" fill="#fffde7" stroke="${C_LINE}" stroke-width="3"/>`
-      + `<text x="${U * 0.82}" y="6" font-size="18" font-weight="900" fill="#c62828" text-anchor="middle">+</text><text x="${U * 1.2}" y="6" font-size="18" font-weight="900" fill="#1565c0" text-anchor="middle">−</text>`;
+    case 'R': return `<rect x="${U * 0.32}" y="-17" width="${U * 1.36}" height="34" rx="6" fill="#fff8e1"/>` + s(`M0 0H${U * 0.36} l5 -14 l9 28 l9 -28 l9 28 l9 -28 l9 28 l9 -28 l5 14 H${U * 2}`);
+    case 'V': return s(`M0 0H${U * 0.4} M${U * 1.6} 0H${U * 2}`) + `<circle cx="${U}" cy="0" r="${U * 0.6}" fill="#fff59d" stroke="${C_LINE}" stroke-width="3.5"/>`
+      + `<text x="${U * 0.7}" y="9" font-size="27" font-weight="900" fill="#c62828" text-anchor="middle">+</text><text x="${U * 1.3}" y="9" font-size="27" font-weight="900" fill="#1565c0" text-anchor="middle">−</text>`;
     case 'LED': {
       if (r && r.burnt) { // 터진 LED
         const age = r.burstAge || 0, boom = age < 0.8;
         const star = boom ? `<path d="M${U} -${34 + 30 * (1 - age)} L${U + 8} -10 L${U + 34} -14 L${U + 12} 4 L${U + 26} 28 L${U} 12 L${U - 26} 28 L${U - 12} 4 L${U - 34} -14 L${U - 8} -10Z" fill="rgba(255,193,7,${1 - age})" stroke="rgba(244,81,30,${1 - age})" stroke-width="3"/>` : '';
-        return star + s(`M0 0H${U * 0.7} M${U * 1.3} 0H${U * 2} M${U * 1.3} -14V14`) + `<path d="M${U * 0.7} -14L${U * 1.3} 0L${U * 0.7} 14Z" fill="#424242" stroke="#212121" stroke-width="3" stroke-linejoin="round"/>`
+        return star + s(`M0 0H${U * 0.7} M${U * 1.3} 0H${U * 2} M${U * 1.32} -19V19`) + `<path d="M${U * 0.62} -19L${U * 1.32} 0L${U * 0.62} 19Z" fill="#424242" stroke="#212121" stroke-width="3" stroke-linejoin="round"/>`
           + s(`M${U * 0.82} -8l8 6l-5 4l9 5`, 'stroke="#ff7043" stroke-width="2"') + `<circle cx="${U * 1.1}" cy="-26" r="7" fill="rgba(97,97,97,.45)"/><circle cx="${U * 1.25}" cy="-38" r="9" fill="rgba(97,97,97,.3)"/>`;
       }
       const b = r && r.on ? 0.12 + 0.88 * r.b : 0;
@@ -265,13 +265,13 @@ function sym(p, run) {
         + (b > 0.6 ? `<circle cx="${U}" cy="0" r="${6 + 14 * b}" fill="rgba(255,240,200,${(b - 0.6) * 2})" filter="url(#blur)"/>` : '') : '';
       const hot = r && r.hot ? `<circle cx="${U}" cy="0" r="30" fill="none" stroke="#ff6d00" stroke-width="3" stroke-dasharray="5 5"/>` : '';
       const fill = b ? `rgb(${Math.round(190 + 65 * b)},${Math.round(30 + 150 * b * b)},${Math.round(30 + 140 * b * b)})` : '#ffffff';
-      return glow + hot + s(`M0 0H${U * 0.7} M${U * 1.3} 0H${U * 2} M${U * 1.3} -14V14`) + `<path d="M${U * 0.7} -14L${U * 1.3} 0L${U * 0.7} 14Z" fill="${fill}" stroke="${C_LINE}" stroke-width="3" stroke-linejoin="round"/>`
-        + s(`M${U * 1.05} -18l8 -10 M${U * 1.25} -16l8 -10`, 'stroke-width="2"');
+      return glow + hot + s(`M0 0H${U * 0.62} M${U * 1.32} 0H${U * 2} M${U * 1.32} -19V19`) + `<path d="M${U * 0.62} -19L${U * 1.32} 0L${U * 0.62} 19Z" fill="${fill}" stroke="${C_LINE}" stroke-width="3" stroke-linejoin="round"/>`
+        + s(`M${U * 1.05} -22l9 -11 M${U * 1.28} -20l9 -11`, 'stroke-width="2.5"');
     }
-    case 'SW': return s(`M0 0H${U * 0.6} M${U * 1.4} 0H${U * 2}`) + `<circle cx="${U * 0.6}" cy="0" r="4" fill="${C_LINE}"/><circle cx="${U * 1.4}" cy="0" r="4" fill="${C_LINE}"/>`
-      + (p.on ? s(`M${U * 0.6} 0L${U * 1.4} 0`, `stroke="${C_ON}" stroke-width="5"`) : s(`M${U * 0.6} 0L${U * 1.32} -22`, `stroke="#c62828" stroke-width="4"`));
-    case 'C': return s(`M0 0H${U * 0.88} M${U * 1.12} 0H${U * 2} M${U * 0.88} -16V16 M${U * 1.12} -16V16`) + `<text x="${U * 0.66}" y="-12" font-size="14" font-weight="900" fill="#c62828">+</text>`;
-    case 'GND': return s(`M0 0V14 M-16 14H16 M-10 21H10 M-4 28H4`);
+    case 'SW': return s(`M0 0H${U * 0.5} M${U * 1.5} 0H${U * 2}`) + `<circle cx="${U * 0.5}" cy="0" r="5.5" fill="${C_LINE}"/><circle cx="${U * 1.5}" cy="0" r="5.5" fill="${C_LINE}"/>`
+      + (p.on ? s(`M${U * 0.5} 0L${U * 1.5} 0`, `stroke="${C_ON}" stroke-width="6"`) : s(`M${U * 0.5} 0L${U * 1.4} -28`, `stroke="#c62828" stroke-width="5"`));
+    case 'C': return s(`M0 0H${U * 0.88} M${U * 1.12} 0H${U * 2} M${U * 0.88} -22V22 M${U * 1.12} -22V22`, 'stroke-width="4.5"') + `<text x="${U * 0.6}" y="-12" font-size="18" font-weight="900" fill="#c62828">+</text>`;
+    case 'GND': return s(`M0 0V14 M-20 14H20 M-13 22H13 M-6 30H6`);
     case 'NPN': {
       const on = r && r.i > 0.0005;
       return `<circle cx="${U * 0.65}" cy="0" r="${U * 0.62}" fill="${on ? '#e8f5e9' : '#fff'}" stroke="${C_LINE}" stroke-width="2.5"/>`
@@ -316,7 +316,8 @@ export function renderSVG(circ, opts = {}) {
     g += `<g data-p="${p.id}">`;
     g += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="10" fill="${sel ? 'rgba(255,111,0,.12)' : 'transparent'}" stroke="${sel ? C_SEL : 'none'}" stroke-width="2" stroke-dasharray="6 4"/>`;
     let sg = sym(p, run);
-    if (p.f) sg = sg.replace(/<text x="([-\d.]+)"/g, (_, x) => `<text transform="scale(-1 1)" x="${-x}"`); // 글자는 거울상이 되지 않게
+    // 부품 안 글자(+, −, AND…)는 회전·뒤집기와 상관없이 똑바로 보이게
+    if (p.f || p.r) sg = sg.replace(/<text x="([-\d.]+)" y="([-\d.]+)"/g, (_, x, y) => { const yc = +y - 7; return `<text transform="translate(${x} ${yc}) scale(${p.f ? -1 : 1} 1) rotate(${-(p.r || 0) * 90}) translate(${-x} ${-yc})" x="${x}" y="${y}"`; });
     g += `<g transform="translate(${p.x * U} ${p.y * U}) rotate(${(p.r || 0) * 90}) scale(${p.f ? -1 : 1} 1)">${sg}</g>`;
     pts.forEach(([x, y]) => { bump(x, y); });
     // 라벨
@@ -326,10 +327,10 @@ export function renderSVG(circ, opts = {}) {
     if (p.label) lab.push(p.label);
     if (vt) lab.push(vt);
     const vert = (Math.max(...ys) - Math.min(...ys)) > (Math.max(...xs) - Math.min(...xs));
-    const lx = vert ? Math.max(...xs) * U + 22 : cx, ly = vert ? (top + bot) / 2 - 4 : top - 26, anc = vert ? 'start' : 'middle';
-    if (lab.length) g += `<text x="${lx}" y="${ly}" font-size="15" font-weight="800" fill="#455a64" text-anchor="${anc}">${lab.join(' ')}</text>`;
+    const lx = vert ? Math.max(...xs) * U + 38 : cx, ly = vert ? (top + bot) / 2 - 4 : top - 30, anc = vert ? 'start' : 'middle';
+    if (lab.length) g += `<text x="${lx}" y="${ly}" font-size="19" font-weight="900" fill="#263238" text-anchor="${anc}">${lab.join(' ')}</text>`;
     if (TYPES[p.type].pinNames && p.type === 'NPN') {
-      TYPES.NPN.pinNames.forEach((nm, k) => { const [x, y] = pts[k]; g += `<text x="${x * U + 6}" y="${y * U - 6}" font-size="12" font-weight="800" fill="#90a4ae">${nm}</text>`; });
+      TYPES.NPN.pinNames.forEach((nm, k) => { const [x, y] = pts[k]; g += `<text x="${x * U + 6}" y="${y * U - 6}" font-size="14" font-weight="900" fill="#78909c">${nm}</text>`; });
     }
     if (run && opts.showVals) {
       const r = run.res[p.id];
@@ -339,8 +340,8 @@ export function renderSVG(circ, opts = {}) {
         if (p.type === 'NPN') t = `Ic ${fmtI(r.i)}`;
         if (TYPES[p.type].gate) t = r.on ? '출력 1' : '출력 0';
       }
-      if (t) g += vert ? `<text x="${lx}" y="${ly + 18}" font-size="14" font-weight="800" fill="#6a1b9a" text-anchor="start">${t}</text>`
-        : `<text x="${cx}" y="${bot + 38}" font-size="14" font-weight="800" fill="#6a1b9a" text-anchor="middle">${t}</text>`;
+      if (t) g += vert ? `<text x="${lx}" y="${ly + 21}" font-size="16" font-weight="800" fill="#6a1b9a" text-anchor="start">${t}</text>`
+        : `<text x="${cx}" y="${bot + 38}" font-size="16" font-weight="800" fill="#6a1b9a" text-anchor="middle">${t}</text>`;
     }
     if (run && p.type === 'SW') g += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="transparent" data-sw="${p.id}" style="cursor:pointer"/>`;
     g += `</g>`;
