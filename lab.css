@@ -1,0 +1,62 @@
+.hero { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.hero h1 { font-size: 26px; }
+.stage { display: inline-block; background: #283593; color: #fff; font-weight: 800; padding: 6px 16px; border-radius: 999px; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 14px 0; }
+.me { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.metag { font-size: 20px; font-weight: 900; color: #fff; background: #283593; padding: 6px 16px; border-radius: 999px; }
+.linkbtn { background: none; color: var(--muted); padding: 4px 6px; font-size: 14px; text-decoration: underline; }
+.linkbtn:hover:not(:disabled) { background: none; }
+.pos { color: #2e7d32; font-weight: 800; } .neg { color: #c62828; font-weight: 800; }
+
+/* 미션 목록 */
+.mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.mcard { background: #f7fbff; border: 2px solid var(--sky2); border-radius: 18px; padding: 14px; cursor: pointer; text-align: left; color: var(--navy); }
+.mcard:hover:not(:disabled) { background: #e3f2fd; }
+.mcard.done:hover:not(:disabled) { background: #c8e6c9; }
+.mcard .no { font-size: 13px; font-weight: 800; color: var(--muted); }
+.mcard .t { font-size: 19px; font-weight: 900; margin: 2px 0 6px; }
+.mcard .p { font-size: 13px; color: var(--muted); }
+.mcard.done { background: #e8f5e9; border-color: #81c784; }
+.mcard.lock { opacity: .4; cursor: not-allowed; }
+.mcard.free { background: #fff8e1; border-color: #ffe082; }
+
+/* 실험 화면 */
+.goal { background: #fff8e1; border-radius: 14px; padding: 10px 14px; font-size: 17px; }
+.goal .tip { font-size: 14px; color: #6d4c41; margin-top: 4px; }
+.palette { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 6px; }
+.palette button { background: #e8eaf6; color: #283593; padding: 8px 12px; font-size: 15px; border-radius: 12px; }
+.palette button:hover:not(:disabled) { background: #c5cae9; }
+.palette button.on { background: #ff6f00; color: #fff; }
+.palette button small { font-weight: 600; opacity: .8; margin-left: 3px; }
+.tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.tools button { padding: 9px 14px; font-size: 15px; border-radius: 12px; }
+.tools button.mode { background: #eceff1; color: #37474f; }
+.tools button.mode.on { background: #37474f; color: #fff; }
+.tools .sep { width: 1px; height: 28px; background: #cfd8dc; margin: 0 4px; }
+.tools button.run { background: #2e7d32; } .tools button.run.stop { background: #c62828; }
+.boardwrap { border: 2px solid #cfd8dc; border-radius: 14px; overflow: hidden; background: #fbfdff; }
+.chk { min-height: 30px; font-weight: 800; font-size: 17px; padding: 6px 4px; }
+.chk.bad { color: #c62828; } .chk.ok { color: #2e7d32; }
+.hint { font-size: 14px; color: var(--muted); margin: 2px 0 6px; }
+
+/* 모달 */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 12px; }
+.modal .box { background: #fff; border-radius: 20px; padding: 20px; max-width: min(1100px, 96vw); max-height: 94vh; overflow: auto; width: 100%; }
+.modal .box.small { max-width: 380px; }
+.modal img { width: 100%; border-radius: 10px; border: 1px solid #eee; margin-bottom: 8px; }
+
+/* 진행자 */
+.lobby { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: center; }
+.qr svg { width: 100%; height: auto; }
+.code { font-size: 56px; font-weight: 900; letter-spacing: 8px; color: #e53935; }
+.url { font-size: 17px; font-weight: 700; word-break: break-all; }
+.board td { font-size: 16px; padding: 8px; }
+.board td.ok { background: #e8f5e9; cursor: pointer; font-weight: 800; }
+.board td.ok:hover { background: #c8e6c9; }
+.board th.cur { background: #ff6f00; }
+.tdot { padding: 8px 14px; border-radius: 14px; background: #eceff1; color: #90a4ae; font-weight: 800; font-size: 17px; }
+.tdot.on { background: #c8e6c9; color: var(--green); }
+.teams-online { display: flex; flex-wrap: wrap; gap: 8px; }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mchips button { background: #eceff1; color: #37474f; font-size: 15px; padding: 8px 12px; border-radius: 12px; }
+.mchips button.open { background: #283593; color: #fff; }

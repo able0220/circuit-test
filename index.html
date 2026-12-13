@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>에이블 회로 실험실 · 태블릿</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lab.css">
+  <style>
+    body { padding: 8px; }
+    .container { padding: 14px; max-width: 1200px; border-radius: 20px; }
+    .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+    .pick button { padding: 18px 8px; border-radius: 18px; font-size: 20px; }
+    .pick button small { display: block; font-size: 14px; opacity: .85; }
+    .amount { font-size: 30px; font-weight: 800; text-align: center; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div id="modeBanner" class="mode-banner" hidden>⚠ 테스트 모드</div>
+
+  <section id="sRoom" hidden>
+    <h1>⚡ 에이블 회로 실험실</h1>
+    <p class="sub">진행자 화면의 4자리 방 코드를 입력하세요.</p>
+    <input id="roomInput" class="amount" inputmode="numeric" maxlength="4" placeholder="방 코드">
+    <button class="big" id="roomBtn" style="width:100%;margin-top:12px">입장</button>
+    <button class="linkbtn" id="soloBtn" style="margin-top:14px">방 코드 없이 혼자 연습하기</button>
+  </section>
+
+  <section id="sPick" hidden><h2>우리 팀 번호를 고르세요</h2><div class="pick" id="pickBtns"></div></section>
+
+  <section id="sName" hidden>
+    <h2><span id="nameNo"></span>팀 · 팀 이름을 정하세요</h2>
+    <input id="nameInput" maxlength="14" placeholder="예: 반짝 연구소" style="font-size:24px">
+    <button class="big" id="nameBtn" style="width:100%;margin-top:12px">확인</button>
+    <button class="linkbtn" id="nameBack">← 번호 다시 고르기</button>
+  </section>
+
+  <section id="sList" hidden>
+    <div class="me">
+      <span class="metag" id="meTag"></span>
+      <span style="font-weight:800">✅ 성공 <span id="myDone">0</span> / <span id="nMiss"></span></span>
+      <span><span id="conn"></span> <button class="linkbtn" id="leaveBtn">팀 바꾸기</button></span>
+    </div>
+    <h2>⚡ 실습 미션</h2>
+    <div class="mlist" id="mlist"></div>
+  </section>
+
+  <section id="sLab" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <button class="linkbtn" id="backList">← 미션 목록</button>
+      <b id="labTitle" style="font-size:20px"></b>
+      <button class="light" id="slideBtn" style="padding:8px 14px;font-size:15px">📖 회로도 보기</button>
+    </div>
+    <div class="goal"><div id="labGoal"></div><div class="tip" id="labTip"></div></div>
+    <div class="palette" id="palette"></div>
+    <div class="tools" id="tools">
+      <button class="mode" data-mode="select">✋ 선택</button>
+      <button class="mode" data-mode="wire">✏️ 전선</button>
+      <span class="sep"></span>
+      <button class="light" id="tRot">🔄 회전</button>
+      <button class="light" id="tVal">✏️ 값</button>
+      <button class="light" id="tMove">↔ 옮기기</button>
+      <button class="light" id="tDel">🗑 삭제</button>
+      <span class="sep"></span>
+      <button class="ghost" id="tUndo">↩ 되돌리기</button>
+      <button class="ghost" id="tClear">전체 지우기</button>
+      <span class="sep"></span>
+      <button class="run" id="tRun">▶ 실행</button>
+      <button class="ghost" id="tVals">👁 값 보기</button>
+      <button class="ghost" id="tFast" hidden>⏩ 빠르게</button>
+    </div>
+    <div class="hint" id="hint"></div>
+    <div class="boardwrap" id="board"></div>
+    <div class="chk" id="chk"></div>
+  </section>
+</div>
+
+<div class="modal" id="slideModal" hidden><div class="box"><div id="slideImgs"></div><button class="big" style="width:100%" onclick="this.closest('.modal').hidden=true">닫기</button></div></div>
+<div class="modal" id="valModal" hidden><div class="box small">
+  <h2 id="valTitle">값 바꾸기</h2>
+  <div class="row"><input id="valNum" type="number" step="any" inputmode="decimal" class="grow" style="width:auto;flex:1"><select id="valUnit" style="width:110px"></select></div>
+  <div class="controls"><button class="ghost" id="valCancel">취소</button><button id="valOk">확인</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initDB, MODE, clientId } from './db.js';
+import { TYPES, Sim, renderSVG, pinPoints, inBounds, buildNets, fmtSI, valueText, COLS, ROWS, U } from './circuit.js';
+import { MISSIONS, SANDBOX, ALL, M } from './missions.js';
+
+const $ = (id) => document.getElementById(id);
+const DB = await initDB();
+if (MODE === 'local') $('modeBanner').hidden = false;
+
+let room = new URLSearchParams(location.search).get('room');
+let team = null, S = null, solo = false, unsubs = [], stopPresence = null;
+const base = () => `rooms/c${room}`;
+const K = () => 't' + team;
+function toast(m, k = '') { const t = $('toast'); t.textContent = m; t.className = 'toast show ' + k; clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 2400); }
+function show(id) { ['sRoom', 'sPick', 'sName', 'sList', 'sLab'].forEach((x) => ($(x).hidden = x !== id)); }
+const tname = (k) => (S && S.teams[k] && S.teams[k].name) || `${k.slice(1)}팀`;
+const doneMap = () => (solo ? JSON.parse(localStorage.getItem('circuit-solo-done') || '{}') : (S && S.done[K()]) || {});
+const isOpen = (m) => solo || m.free || (S && m.no <= (S.live.upto || 0));
+
+// ───────── 입장 ─────────
+$('roomBtn').onclick = async () => {
+  const code = $('roomInput').value.trim();
+  if (!/^\d{4}$/.test(code)) return toast('4자리 숫자를 입력하세요', 'err');
+  if (!(await DB.get(`rooms/c${code}/config`))) return toast('없는 방 코드입니다', 'err');
+  room = code; history.replaceState(null, '', `?room=${code}`); enterRoom();
+};
+$('roomInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('roomBtn').click());
+$('soloBtn').onclick = () => { solo = true; room = null; $('meTag').textContent = '🧪 혼자 연습'; $('leaveBtn').textContent = '방 코드 입력'; showList(); };
+async function enterRoom() {
+  const cfg = await DB.get(`${base()}/config`);
+  if (!cfg) { toast('없는 방 코드입니다', 'err'); room = null; show('sRoom'); return; }
+  const saved = parseInt(localStorage.getItem(`circuit-team-${room}`), 10);
+  if (saved >= 1 && saved <= cfg.teams) return startGame(saved);
+  const teams = (await DB.get(`${base()}/teams`)) || {};
+  $('pickBtns').innerHTML = Array.from({ length: cfg.teams }, (_, i) => {
+    const nm = teams['t' + (i + 1)] && teams['t' + (i + 1)].name;
+    return `<button class="${nm ? 'light' : ''}" data-t="${i + 1}">${i + 1}팀<small>${nm || '이름 미정'}</small></button>`;
+  }).join('');
+  $('pickBtns').querySelectorAll('button').forEach((b) => (b.onclick = () => {
+    const n = parseInt(b.dataset.t, 10), nm = teams['t' + n] && teams['t' + n].name;
+    if (nm) { localStorage.setItem(`circuit-team-${room}`, n); toast(`"${nm}"(으)로 참가합니다`, 'ok'); return startGame(n); }
+    team = n; $('nameNo').textContent = n; $('nameInput').value = ''; show('sName');
+  }));
+  show('sPick');
+}
+$('nameBack').onclick = () => { team = null; enterRoom(); };
+$('nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('nameBtn').click());
+$('nameBtn').onclick = async () => {
+  const nm = $('nameInput').value.trim();
+  if (!nm) return toast('팀 이름을 입력하세요', 'err');
+  await DB.set(`${base()}/teams/t${team}/name`, nm);
+  localStorage.setItem(`circuit-team-${room}`, team); startGame(team);
+};
+$('leaveBtn').onclick = () => {
+  stopLab();
+  if (solo) { solo = false; show('sRoom'); return; }
+  localStorage.removeItem(`circuit-team-${room}`); unsubs.forEach((u) => u && u()); unsubs = []; if (stopPresence) stopPresence();
+  team = null; S = null; enterRoom();
+};
+function startGame(n) {
+  team = n; solo = false;
+  stopPresence = DB.presence(`${base()}/presence/t${n}/${clientId()}`);
+  DB.onConnection((ok) => ($('conn').textContent = ok ? '🟢' : '🔴'));
+  unsubs.push(DB.on(base(), (v) => {
+    if (!v || !v.config) return;
+    const first = !S;
+    S = { config: v.config, teams: v.teams || {}, live: v.live || { upto: 0 }, done: v.done || {} };
+    $('meTag').textContent = tname(K());
+    if (first) showList(); else if (!$('sList').hidden) renderList(); else if (lab) renderLabHeader();
+  }));
+}
+
+// ───────── 미션 목록 ─────────
+function showList() { stopLab(); show('sList'); renderList(); window.scrollTo(0, 0); }
+function renderList() {
+  const d = doneMap();
+  $('myDone').textContent = MISSIONS.filter((m) => d[m.id]).length; $('nMiss').textContent = MISSIONS.length;
+  $('mlist').innerHTML = ALL.map((m) => {
+    const open = isOpen(m), ok = d[m.id];
+    const parts = m.free ? '모든 부품' : m.parts.map((p) => `${TYPES[p.type].name.replace(/\(.*\)/, '')}${p.n > 1 ? `×${p.n}` : ''}`).join(' · ');
+    return `<button class="mcard ${ok ? 'done' : ''} ${open ? '' : 'lock'} ${m.free ? 'free' : ''}" data-m="${m.id}">
+      <div class="no">${m.free ? '🧪 자유' : `미션 ${m.no}`} ${ok ? '· ✅ 성공' : open ? '' : '· 🔒 대기'}</div><div class="t">${m.title}</div><div class="p">${parts}</div></button>`;
+  }).join('');
+  $('mlist').querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
+    const m = M[b.dataset.m];
+    if (!isOpen(m)) return toast('🔒 진행자가 아직 열지 않은 미션이에요', 'err');
+    openLab(m);
+  }));
+}
+$('backList').onclick = () => showList();
+
+// ───────── 실험 화면 ─────────
+let lab = null; // { m, circ, mode, sel, placing, pending, moving, hist, sim, raf, showVals, speed, tr, doneSent }
+const storeKey = (m) => `circuit-${room || 'solo'}-${solo ? 'solo' : team}-${m.id}`;
+const save = () => lab && localStorage.setItem(storeKey(lab.m), JSON.stringify(lab.circ));
+const slotOf = (m) => m.parts.flatMap((s, i) => Array(s.n || 1).fill(i)); // 부품 칸
+
+function openLab(m) {
+  let circ;
+  try { circ = JSON.parse(localStorage.getItem(storeKey(m))); } catch {}
+  if (!circ || !circ.parts) circ = { parts: [], wires: [], seq: 1 };
+  lab = { m, circ, mode: 'select', sel: null, placing: null, pending: null, moving: false, hist: [], sim: null, raf: 0, showVals: !!m.showVals, speed: 1, tr: {}, doneSent: !!doneMap()[m.id] };
+  show('sLab'); window.scrollTo(0, 0);
+  $('labTitle').textContent = m.free ? '🧪 자유 실험실' : `미션 ${m.no} · ${m.title}`;
+  $('labGoal').innerHTML = m.goal; $('labTip').textContent = m.tip ? '💡 ' + m.tip : '';
+  $('slideBtn').hidden = !m.slides.length;
+  $('tFast').hidden = !m.fast;
+  renderLabHeader(); draw();
+}
+function stopLab() { if (lab) { cancelAnimationFrame(lab.raf); lab.sim = null; } }
+function remaining(i) { const spec = lab.m.parts[i]; return (spec.n || 1) - lab.circ.parts.filter((p) => p.slot === i).length; }
+function renderLabHeader() {
+  if (!lab) return;
+  const running = !!lab.sim;
+  $('palette').innerHTML = lab.m.parts.map((s, i) => {
+    const left = remaining(i), T = TYPES[s.type];
+    const v = T.unit && s.value != null ? ' ' + fmtSI(s.value, T.unit) : '';
+    return `<button data-slot="${i}" class="${lab.placing === i ? 'on' : ''}" ${left <= 0 || running ? 'disabled' : ''}>${T.icon} ${s.label || ''}${T.name.replace(/\(.*\)/, '')}${v}<small>${lab.m.free ? '' : `×${left}`}</small></button>`;
+  }).join('');
+  $('palette').querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => {
+    const i = +b.dataset.slot; lab.placing = lab.placing === i ? null : i; lab.mode = 'select'; lab.pending = null; lab.moving = false; renderLabHeader(); draw();
+  }));
+  document.querySelectorAll('#tools [data-mode]').forEach((b) => { b.classList.toggle('on', lab.mode === b.dataset.mode && lab.placing == null); b.disabled = running; });
+  const p = selPart(), w = selWire();
+  $('tRot').disabled = running || !p; $('tMove').disabled = running || !p; $('tDel').disabled = running || !(p || w);
+  $('tVal').disabled = running || !p || !TYPES[p.type].unit || (p.slot != null && lab.m.parts[p.slot] && lab.m.parts[p.slot].fixed);
+  $('tUndo').disabled = running || !lab.hist.length; $('tClear').disabled = running || !(lab.circ.parts.length || lab.circ.wires.length);
+  $('tRun').textContent = running ? '■ 정지' : '▶ 실행'; $('tRun').classList.toggle('stop', running);
+  $('tVals').classList.toggle('on', lab.showVals); $('tVals').textContent = lab.showVals ? '👁 값 숨기기' : '👁 값 보기';
+  $('tFast').textContent = lab.speed > 1 ? '⏩ 빠르게 ×5' : '⏩ 보통 속도';
+  $('hint').textContent = running ? '🔘 실행 중: 스위치를 눌러 켜고 끌 수 있어요 · 회로를 고치려면 ■ 정지'
+    : lab.placing != null ? `📍 ${TYPES[lab.m.parts[lab.placing].type].name}을(를) 놓을 점을 누르세요`
+    : lab.moving ? '↔ 옮길 위치(점)를 누르세요'
+    : lab.mode === 'wire' ? (lab.pending ? '✏️ 이을 점을 누르세요 (같은 점을 다시 누르면 끝)' : '✏️ 전선의 시작점을 누르세요. 부품 끝의 점끼리 이으면 연결돼요')
+    : p ? `선택: ${TYPES[p.type].name} ${valueText(p)}` : '부품 버튼을 눌러 놓고, ✏️ 전선으로 부품 끝점을 이으세요';
+}
+const selPart = () => (lab && typeof lab.sel === 'number' ? lab.circ.parts.find((p) => p.id === lab.sel) : null);
+const selWire = () => (lab && typeof lab.sel === 'string' && lab.sel[0] === 'w' ? lab.circ.wires[+lab.sel.slice(1)] : null);
+function snapshot() { lab.hist.push(JSON.stringify(lab.circ)); if (lab.hist.length > 60) lab.hist.shift(); }
+function changed() { save(); lab.tr = {}; renderLabHeader(); draw(); }
+
+function draw() {
+  if (!lab) return;
+  $('board').innerHTML = renderSVG(lab.circ, { sel: lab.sim ? null : lab.sel, run: lab.sim, showVals: lab.showVals, pending: lab.pending });
+}
+function gridPoint(ev) {
+  const svg = $('board').querySelector('svg'); const pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+  return [Math.max(0, Math.min(COLS, Math.round(q.x / U))), Math.max(0, Math.min(ROWS, Math.round(q.y / U)))];
+}
+$('board').addEventListener('click', (ev) => {
+  if (!lab) return;
+  const t = ev.target.closest('[data-sw],[data-w],[data-p]');
+  if (lab.sim) { // 실행 중: 스위치만
+    const sw = t && t.dataset.sw ? lab.circ.parts.find((p) => p.id === +t.dataset.sw) : null;
+    if (sw) { sw.on = !sw.on; save(); draw(); }
+    return;
+  }
+  const [x, y] = gridPoint(ev);
+  if (lab.placing != null) {
+    const spec = lab.m.parts[lab.placing];
+    if (remaining(lab.placing) <= 0) { lab.placing = null; return renderLabHeader(); }
+    const p = { id: lab.circ.seq++, type: spec.type, x, y, r: 0, slot: lab.placing };
+    if (TYPES[spec.type].unit) p.value = spec.value != null ? spec.value : TYPES[spec.type].def;
+    if (spec.label) p.label = spec.label;
+    if (spec.type === 'SW') p.on = false;
+    if (!inBounds(p)) { p.x = Math.min(p.x, COLS - 3); p.y = Math.min(Math.max(p.y, 1), ROWS - 2); }
+    snapshot(); lab.circ.parts.push(p); lab.sel = p.id;
+    if (remaining(lab.placing) <= 0 || lab.m.free) lab.placing = null;
+    return changed();
+  }
+  if (lab.moving) {
+    const p = selPart(); lab.moving = false;
+    if (p) { const old = [p.x, p.y]; snapshot(); p.x = x; p.y = y; if (!inBounds(p)) { [p.x, p.y] = old; lab.hist.pop(); toast('판 밖으로 나가요', 'err'); } }
+    return changed();
+  }
+  if (lab.mode === 'wire') {
+    if (!lab.pending) { lab.pending = [x, y]; }
+    else if (lab.pending[0] === x && lab.pending[1] === y) { lab.pending = null; }
+    else { snapshot(); lab.circ.wires.push({ x1: lab.pending[0], y1: lab.pending[1], x2: x, y2: y }); lab.pending = [x, y]; save(); lab.tr = {}; }
+    renderLabHeader(); return draw();
+  }
+  // 선택
+  if (t && t.dataset.p) lab.sel = +t.dataset.p;
+  else if (t && t.dataset.w != null) lab.sel = 'w' + t.dataset.w;
+  else lab.sel = null;
+  renderLabHeader(); draw();
+});
+document.querySelectorAll('#tools [data-mode]').forEach((b) => (b.onclick = () => { lab.mode = b.dataset.mode; lab.placing = null; lab.pending = null; lab.moving = false; renderLabHeader(); draw(); }));
+$('tRot').onclick = () => { const p = selPart(); if (!p) return; snapshot(); p.r = ((p.r || 0) + 1) & 3; if (!inBounds(p)) { p.r = ((p.r || 0) + 1) & 3; } changed(); };
+$('tMove').onclick = () => { lab.moving = true; lab.placing = null; renderLabHeader(); };
+$('tDel').onclick = () => {
+  const p = selPart(), w = selWire(); snapshot();
+  if (p) lab.circ.parts = lab.circ.parts.filter((x) => x !== p);
+  else if (w) lab.circ.wires = lab.circ.wires.filter((x) => x !== w);
+  lab.sel = null; changed();
+};
+$('tUndo').onclick = () => { if (!lab.hist.length) return; lab.circ = JSON.parse(lab.hist.pop()); lab.sel = null; lab.pending = null; changed(); };
+$('tClear').onclick = () => { snapshot(); lab.circ = { parts: [], wires: [], seq: lab.circ.seq }; lab.sel = null; lab.pending = null; changed(); toast('모두 지웠어요 (↩ 되돌리기 가능)'); };
+$('tVals').onclick = () => { lab.showVals = !lab.showVals; renderLabHeader(); draw(); };
+$('tFast').onclick = () => { lab.speed = lab.speed > 1 ? 1 : 5; renderLabHeader(); };
+$('slideBtn').onclick = () => { $('slideImgs').innerHTML = lab.m.slides.map((s) => `<img src="img/${s}.jpg" alt="">`).join(''); $('slideModal').hidden = false; };
+
+// 값 바꾸기
+const UNITS = { R: [['Ω', 1], ['kΩ', 1e3], ['MΩ', 1e6]], V: [['V', 1]], C: [['µF', 1e-6], ['mF', 1e-3], ['nF', 1e-9]] };
+$('tVal').onclick = () => {
+  const p = selPart(); if (!p) return;
+  const us = UNITS[p.type]; let best = us[0];
+  for (const u of us) if (Math.abs(p.value) >= u[1] * 0.999 && u[1] >= best[1]) best = u;
+  if (p.type === 'C') best = us.find((u) => Math.abs(p.value / u[1]) >= 1 && Math.abs(p.value / u[1]) < 1000) || us[0];
+  $('valTitle').textContent = `${TYPES[p.type].name} 값 바꾸기`;
+  $('valUnit').innerHTML = us.map(([n, f]) => `<option value="${f}" ${f === best[1] ? 'selected' : ''}>${n}</option>`).join('');
+  $('valNum').value = +(p.value / best[1]).toPrecision(6);
+  $('valModal').hidden = false; setTimeout(() => $('valNum').select(), 50);
+};
+$('valCancel').onclick = () => ($('valModal').hidden = true);
+$('valNum').addEventListener('keydown', (e) => e.key === 'Enter' && $('valOk').click());
+$('valOk').onclick = () => {
+  const p = selPart(), v = parseFloat($('valNum').value) * parseFloat($('valUnit').value);
+  if (!p || !isFinite(v) || v <= 0) return toast('0보다 큰 숫자를 입력하세요', 'err');
+  if (p.type === 'V' && v > 100) return toast('전압은 100V 이하로 해 주세요', 'err');
+  snapshot(); p.value = v; $('valModal').hidden = true; changed();
+};
+
+// ───────── 실행 ─────────
+$('tRun').onclick = () => { if (lab.sim) stopRun(); else startRun(); };
+function startRun() {
+  const c = lab.circ;
+  if (!c.parts.length) return toast('부품을 먼저 놓으세요', 'err');
+  if (!c.parts.some((p) => p.type === 'V')) return toast('🔋 전원이 필요해요', 'err');
+  lab.sel = null; lab.placing = null; lab.pending = null; lab.moving = false; lab.tr = {};
+  lab.sim = new Sim(c); lab.last = performance.now(); lab.lastDraw = 0;
+  renderLabHeader(); loop();
+}
+function stopRun() { cancelAnimationFrame(lab.raf); lab.sim = null; $('chk').textContent = ''; $('chk').className = 'chk'; renderLabHeader(); draw(); }
+function loop() {
+  if (!lab || !lab.sim) return;
+  const now = performance.now(), sim = lab.sim;
+  let real = Math.min(0.1, (now - lab.last) / 1000) * lab.speed; lab.last = now;
+  const dt = 0.002;
+  for (let k = 0; k < 120 && real > 0; k++, real -= dt) sim.step(dt);
+  if (now - lab.lastDraw > 66) { lab.lastDraw = now; draw(); judge(); }
+  lab.raf = requestAnimationFrame(loop);
+}
+function judge() {
+  const { sim, circ, m } = lab, el = $('chk');
+  let r = { msg: '' };
+  const net = sim.net, missing = m.free ? 0 : m.parts.reduce((s, _, i) => s + Math.max(0, remaining(i)), 0);
+  const loose = circ.parts.filter((p) => !net.linked[p.id].every(Boolean));
+  if (sim.failed) r = { msg: '⚠️ 회로를 계산할 수 없어요. 연결을 확인하세요', bad: true };
+  else if (sim.short) r = { msg: '⚠️ 전류가 너무 많이 흘러요! 합선(전선이 전원 +와 −를 바로 이음)이거나 LED에 저항이 없어요', bad: true };
+  else {
+    r = m.check(sim, circ, lab.tr) || { msg: '' };
+    if (r.done && missing) r = { msg: `🧩 동작은 해요! 남은 부품 ${missing}개도 모두 사용해 보세요` };
+    if (r.done && loose.length) r = { msg: `🧩 연결이 안 된 부품 끝이 있어요 (${loose.map((p) => TYPES[p.type].name).join(', ')})` };
+    if (!r.msg && loose.length) r = { msg: `🔌 끝이 연결되지 않은 부품: ${loose.map((p) => TYPES[p.type].name).join(', ')}` };
+    if (!r.msg && !net.hasGnd && !m.free) r = { msg: '⏚ GND(접지)도 연결해 보세요' };
+  }
+  el.textContent = r.msg || ''; el.className = 'chk ' + (r.done ? 'ok' : r.bad ? 'bad' : '');
+  if (r.done && !lab.doneSent && !m.free) { lab.doneSent = true; complete(); }
+}
+async function complete() {
+  const m = lab.m, at = DB.now();
+  toast(`🎉 미션 ${m.no} 성공!`, 'ok');
+  if (solo) { const d = doneMap(); d[m.id] = at; localStorage.setItem('circuit-solo-done', JSON.stringify(d)); return; }
+  const circ = JSON.parse(JSON.stringify(lab.circ)); circ.parts.forEach((p) => { if (p.type === 'SW') p.on = false; });
+  await DB.set(`${base()}/done/${K()}/${m.id}`, { at, circ: JSON.stringify(circ) });
+}
+
+if (room) enterRoom(); else show('sRoom');
+</script>
+</body>
+</html>
