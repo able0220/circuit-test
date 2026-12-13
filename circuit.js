@@ -34,7 +34,8 @@ export const valueText = (p) => (TYPES[p.type].unit ? fmtSI(p.value, TYPES[p.typ
 
 // 회전: (x,y) → (-y,x) 를 r번
 function rot([x, y], r) { for (let i = 0; i < (r & 3); i++) [x, y] = [-y, x]; return [x, y]; }
-export function pinPoints(p) { return TYPES[p.type].pins.map((o) => { const [dx, dy] = rot(o, p.r || 0); return [p.x + dx, p.y + dy]; }); }
+// f = 좌우 뒤집기(거울), r = 회전. 뒤집은 다음 회전
+export function pinPoints(p) { return TYPES[p.type].pins.map(([ox, oy]) => { const [dx, dy] = rot([p.f ? -ox : ox, oy], p.r || 0); return [p.x + dx, p.y + dy]; }); }
 const key = (x, y) => x + ',' + y;
 export function inBounds(p) { return pinPoints(p).every(([x, y]) => x >= 0 && y >= 0 && x <= COLS && y <= ROWS); }
 
@@ -314,7 +315,9 @@ export function renderSVG(circ, opts = {}) {
     const bx = Math.min(...xs) * U - 16, by = Math.min(...ys) * U - 22, bw = (Math.max(...xs) - Math.min(...xs)) * U + 32, bh = (Math.max(...ys) - Math.min(...ys)) * U + 44;
     g += `<g data-p="${p.id}">`;
     g += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="10" fill="${sel ? 'rgba(255,111,0,.12)' : 'transparent'}" stroke="${sel ? C_SEL : 'none'}" stroke-width="2" stroke-dasharray="6 4"/>`;
-    g += `<g transform="translate(${p.x * U} ${p.y * U}) rotate(${(p.r || 0) * 90})">${sym(p, run)}</g>`;
+    let sg = sym(p, run);
+    if (p.f) sg = sg.replace(/<text x="([-\d.]+)"/g, (_, x) => `<text transform="scale(-1 1)" x="${-x}"`); // 글자는 거울상이 되지 않게
+    g += `<g transform="translate(${p.x * U} ${p.y * U}) rotate(${(p.r || 0) * 90}) scale(${p.f ? -1 : 1} 1)">${sg}</g>`;
     pts.forEach(([x, y]) => { bump(x, y); });
     // 라벨
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2 * U, top = Math.min(...ys) * U, bot = Math.max(...ys) * U;

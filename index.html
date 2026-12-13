@@ -57,8 +57,9 @@
       <button class="mode" data-mode="wire">✏️ 전선</button>
       <span class="sep"></span>
       <button class="light" id="tRot">🔄 회전</button>
+      <button class="light" id="tFlip">⇆ 뒤집기</button>
       <button class="light" id="tVal">✏️ 값</button>
-      <button class="light" id="tMove">↔ 옮기기</button>
+      <button class="light" id="tMove">✥ 옮기기</button>
       <button class="light" id="tDel">🗑 삭제</button>
       <span class="sep"></span>
       <button class="ghost" id="tUndo">↩ 되돌리기</button>
@@ -202,7 +203,7 @@ function renderLabHeader() {
   }));
   document.querySelectorAll('#tools [data-mode]').forEach((b) => { b.classList.toggle('on', lab.mode === b.dataset.mode && lab.placing == null); b.disabled = running; });
   const p = selPart(), w = selWire();
-  $('tRot').disabled = running || !p; $('tMove').disabled = running || !p; $('tDel').disabled = running || !(p || w);
+  $('tRot').disabled = running || !p; $('tFlip').disabled = running || !p || p.type === 'GND'; $('tMove').disabled = running || !p; $('tDel').disabled = running || !(p || w);
   $('tVal').disabled = running || !p || !TYPES[p.type].unit || (p.slot != null && lab.m.parts[p.slot] && lab.m.parts[p.slot].fixed);
   $('tUndo').disabled = running || !lab.hist.length; $('tClear').disabled = running || !(lab.circ.parts.length || lab.circ.wires.length);
   $('tRun').textContent = running ? '■ 정지' : '▶ 실행'; $('tRun').classList.toggle('stop', running);
@@ -268,7 +269,8 @@ $('board').addEventListener('click', (ev) => {
 });
 document.querySelectorAll('#tools [data-mode]').forEach((b) => (b.onclick = () => { lab.mode = b.dataset.mode; lab.placing = null; lab.pending = null; lab.moving = false; renderLabHeader(); draw(); }));
 $('tRot').onclick = () => { const p = selPart(); if (!p) return; snapshot(); p.r = ((p.r || 0) + 1) & 3; if (!inBounds(p)) { p.r = ((p.r || 0) + 1) & 3; } changed(); };
-$('tMove').onclick = () => { lab.moving = true; lab.placing = null; renderLabHeader(); };
+$('tFlip').onclick = () => { const p = selPart(); if (!p) return; snapshot(); p.f = !p.f; if (!inBounds(p)) { p.f = !p.f; lab.hist.pop(); return toast('판 가장자리라 뒤집을 수 없어요. 조금 옮긴 뒤 뒤집으세요', 'err'); } changed(); };
+$('tMove').onclick =() => { lab.moving = true; lab.placing = null; renderLabHeader(); };
 $('tDel').onclick = () => {
   const p = selPart(), w = selWire(); snapshot();
   if (p) lab.circ.parts = lab.circ.parts.filter((x) => x !== p);

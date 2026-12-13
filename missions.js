@@ -90,7 +90,7 @@ const LIST = [
   {
     id: 'blink', title: '깜빡이 (비안정 멀티바이브레이터)', slides: ['s72', 's73'], fast: true,
     goal: '트랜지스터 2개가 번갈아 켜지며 <b>LED 2개가 교대로 깜빡이는</b> 회로를 만드세요.',
-    tip: '한쪽 트랜지스터가 켜지면 콘덴서가 반대쪽을 꺼요. 콘덴서가 충전되면 다시 반대로! (⏩ 빠르게로 시간을 당길 수 있어요)',
+    tip: '오른쪽 트랜지스터는 ⇆ 뒤집기로 좌우 대칭으로 놓으세요. 한쪽 트랜지스터가 켜지면 콘덴서가 반대쪽을 꺼요. 콘덴서가 충전되면 다시 반대로!',
     parts: [{ type: 'V', value: 9, fixed: true }, { type: 'R', value: 100000, fixed: true, n: 2 }, { type: 'C', value: 100e-6, fixed: true, n: 2 }, { type: 'NPN', n: 2 }, { type: 'LED', n: 2 }, { type: 'GND' }],
     check(sim, circ, tr) {
       const leds = circ.parts.filter((p) => p.type === 'LED');
