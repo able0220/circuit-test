@@ -85,7 +85,7 @@
 
 <script type="module">
 import { initDB, MODE, clientId } from './db.js';
-import { TYPES, Sim, renderSVG, pinPoints, inBounds, buildNets, fmtSI, valueText, COLS, ROWS, U } from './circuit.js';
+import { TYPES, Sim, renderSVG, pinPoints, inBounds, buildNets, fmtSI, valueText, wirePath, COLS, ROWS, U } from './circuit.js';
 import { MISSIONS, SANDBOX, ALL, M } from './missions.js';
 
 const $ = (id) => document.getElementById(id);
@@ -252,7 +252,7 @@ $('board').addEventListener('click', (ev) => {
   }
   if (lab.moving) {
     const p = selPart(); lab.moving = false;
-    if (p) { const old = [p.x, p.y]; snapshot(); p.x = x; p.y = y; if (!inBounds(p)) { [p.x, p.y] = old; lab.hist.pop(); toast('판 밖으로 나가요', 'err'); } }
+    if (p && !reshape(p, () => { p.x = x; p.y = y; })) toast('판 밖으로 나가요', 'err');
     return changed();
   }
   if (lab.mode === 'wire') {
@@ -268,8 +268,45 @@ $('board').addEventListener('click', (ev) => {
   renderLabHeader(); draw();
 });
 document.querySelectorAll('#tools [data-mode]').forEach((b) => (b.onclick = () => { lab.mode = b.dataset.mode; lab.placing = null; lab.pending = null; lab.moving = false; renderLabHeader(); draw(); }));
-$('tRot').onclick = () => { const p = selPart(); if (!p) return; snapshot(); p.r = ((p.r || 0) + 1) & 3; if (!inBounds(p)) { p.r = ((p.r || 0) + 1) & 3; } changed(); };
-$('tFlip').onclick = () => { const p = selPart(); if (!p) return; snapshot(); p.f = !p.f; if (!inBounds(p)) { p.f = !p.f; lab.hist.pop(); return toast('판 가장자리라 뒤집을 수 없어요. 조금 옮긴 뒤 뒤집으세요', 'err'); } changed(); };
+// 부품 위치/방향 바꾸기 + 그 부품 핀에 붙은 전선 끝을 같이 옮김
+function reshape(p, fn) {
+  const oldPts = pinPoints(p), before = { x: p.x, y: p.y, r: p.r, f: p.f };
+  fn();
+  if (!inBounds(p)) { Object.assign(p, before); return false; }
+  snapshotFrom(before, p);
+  const newPts = pinPoints(p), k = (x, y) => x + ',' + y;
+  const others = new Set(lab.circ.parts.filter((q) => q !== p).flatMap((q) => pinPoints(q).map(([x, y]) => k(x, y))));
+  const move = {};
+  oldPts.forEach(([x, y], i) => { if (!others.has(k(x, y))) move[k(x, y)] = newPts[i]; }); // 다른 부품과 함께 붙은 점은 그대로
+  const pins = new Set(lab.circ.parts.flatMap((q) => pinPoints(q).map(([x, y]) => k(x, y))));
+  const hits = (w) => wirePath(w).slice(0, -1).some(([x, y], i) => i > 0 && pins.has(k(x, y))); // 중간에 다른 핀을 지나가면 엉뚱하게 연결됨
+  const out = [];
+  for (const w of lab.circ.wires) {
+    const a = move[k(w.x1, w.y1)], b = move[k(w.x2, w.y2)];
+    if (a) [w.x1, w.y1] = a;
+    if (b) [w.x2, w.y2] = b;
+    if (w.x1 === w.x2 && w.y1 === w.y2) continue;
+    if ((a || b) && hits(w) && w.x1 !== w.x2 && w.y1 !== w.y2) { // ㄱ자 대신 반대쪽으로 꺾어 보기
+      const alt = [{ x1: w.x1, y1: w.y1, x2: w.x1, y2: w.y2 }, { x1: w.x1, y1: w.y2, x2: w.x2, y2: w.y2 }];
+      if (!alt.some(hits)) { out.push(...alt); continue; }
+    }
+    out.push(w);
+  }
+  lab.circ.wires = out;
+  return true;
+}
+// 되돌리기용: 바꾸기 전 상태로 기록
+function snapshotFrom(before, p) { const now = { x: p.x, y: p.y, r: p.r, f: p.f }; Object.assign(p, before); snapshot(); Object.assign(p, now); }
+$('tRot').onclick = () => {
+  const p = selPart(); if (!p) return;
+  if (!reshape(p, () => { p.r = ((p.r || 0) + 1) & 3; })) toast('판 가장자리라 돌릴 수 없어요. 조금 옮긴 뒤 돌리세요', 'err');
+  changed();
+};
+$('tFlip').onclick = () => {
+  const p = selPart(); if (!p) return;
+  if (!reshape(p, () => { p.f = !p.f; })) toast('판 가장자리라 뒤집을 수 없어요. 조금 옮긴 뒤 뒤집으세요', 'err');
+  changed();
+};
 $('tMove').onclick =() => { lab.moving = true; lab.placing = null; renderLabHeader(); };
 $('tDel').onclick = () => {
   const p = selPart(), w = selWire(); snapshot();
